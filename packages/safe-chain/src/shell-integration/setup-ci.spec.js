@@ -38,6 +38,7 @@ describe("Setup CI shell integration", () => {
           writeInformation: () => {},
           emptyLine: () => {},
           writeError: () => {},
+          writeWarning: () => {},
         },
       },
     });
@@ -146,6 +147,34 @@ describe("Setup CI shell integration", () => {
       // Verify Unix shims were NOT created
       const unixNpmShim = path.join(mockShimsDir, "npm");
       assert.ok(!fs.existsSync(unixNpmShim), "Unix npm shim should not exist on Windows");
+    });
+
+    it("should not fail when BASH_ENV can't be written and GITHUB_PATH is set", async () => {
+      const githubPath = path.join(mockHomeDir, "github_path");
+      const originalEnv = { ...process.env };
+      fs.mkdirSync(mockHomeDir, { recursive: true });
+      process.env.GITHUB_PATH = githubPath;
+      process.env.BASH_ENV = path.join(mockHomeDir, "missing", "bash_env");
+
+      try {
+        await setupCi();
+        assert.ok(fs.readFileSync(githubPath, "utf-8").includes(mockShimsDir));
+      } finally {
+        process.env = originalEnv;
+      }
+    });
+
+    it("should fail when BASH_ENV can't be written and it is the only option", async () => {
+      const originalEnv = { ...process.env };
+      delete process.env.GITHUB_PATH;
+      delete process.env.TF_BUILD;
+      process.env.BASH_ENV = path.join(mockHomeDir, "missing", "bash_env");
+
+      try {
+        await assert.rejects(setupCi(), { code: "ENOENT" });
+      } finally {
+        process.env = originalEnv;
+      }
     });
   });
 });
